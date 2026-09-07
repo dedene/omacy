@@ -9,17 +9,27 @@ final class OmacyTerminationGuardTests: XCTestCase {
     /// Lets a test hold a save open and release it on demand.
     private final class SaveGate {
         private var continuation: CheckedContinuation<Bool, Never>?
-        private(set) var started = false
+        private var result: Bool?
+        let started = XCTestExpectation(description: "save started")
 
         func wait() async -> Bool {
-            started = true
-            return await withCheckedContinuation { continuation = $0 }
+            await withCheckedContinuation { continuation in
+                if let result {
+                    continuation.resume(returning: result)
+                } else {
+                    self.continuation = continuation
+                    started.fulfill()
+                }
+            }
         }
 
         func finish(_ saved: Bool) {
-            let pending = continuation
-            continuation = nil
-            pending?.resume(returning: saved)
+            if let pending = continuation {
+                continuation = nil
+                pending.resume(returning: saved)
+            } else {
+                result = saved
+            }
         }
     }
 
@@ -101,15 +111,15 @@ final class OmacyTerminationGuardTests: XCTestCase {
         let gate = SaveGate()
         register(sut, owner: owner, isDirty: { true }, save: { await gate.wait() })
 
+        let replied = expectation(description: "reply")
         var reply: Bool?
-        XCTAssertEqual(sut.requestTermination { reply = $0 }, .terminateLater)
+        XCTAssertEqual(sut.requestTermination { reply = $0; replied.fulfill() }, .terminateLater)
         XCTAssertNil(reply)
-        await yieldUntil { gate.started }
-        XCTAssertTrue(gate.started)
+        await fulfillment(of: [gate.started], timeout: 1)
         XCTAssertNil(reply)
 
         gate.finish(true)
-        await yieldUntil { reply != nil }
+        await fulfillment(of: [replied], timeout: 1)
         XCTAssertEqual(reply, true)
     }
 
@@ -169,14 +179,15 @@ final class OmacyTerminationGuardTests: XCTestCase {
         let gate = SaveGate()
         register(sut, owner: owner, isDirty: { true }, save: { await gate.wait() })
 
+        let replied = expectation(description: "reply")
         var replies: [Bool] = []
-        XCTAssertEqual(sut.requestTermination { replies.append($0) }, .terminateLater)
-        await yieldUntil { gate.started }
+        XCTAssertEqual(sut.requestTermination { replies.append($0); replied.fulfill() }, .terminateLater)
+        await fulfillment(of: [gate.started], timeout: 1)
         XCTAssertEqual(sut.requestTermination { replies.append($0) }, .terminateLater)
         XCTAssertEqual(prompts, 1)
 
         gate.finish(true)
-        await yieldUntil { !replies.isEmpty }
+        await fulfillment(of: [replied], timeout: 1)
         XCTAssertEqual(replies, [true])
     }
 
@@ -224,13 +235,6 @@ final class OmacyTerminationGuardTests: XCTestCase {
     }
 
     // MARK: - Helpers
-
-    private func yieldUntil(_ condition: () -> Bool) async {
-        for _ in 0..<100 {
-            if condition() { return }
-            await Task.yield()
-        }
-    }
 
     private func makeGuard(
         choice: OmacyUnsavedChangesChoice,
