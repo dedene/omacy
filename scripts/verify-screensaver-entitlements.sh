@@ -18,6 +18,13 @@ read_key = "com.apple.security.temporary-exception.files.home-relative-path.read
 
 abort "FAIL: #{path} must not contain com.apple.security.app-groups" if plist.key?("com.apple.security.app-groups")
 
+# Xcode build settings can add these to the signed binary without them ever
+# appearing in the source plist, so the built check matters most here.
+network_keys = plist.keys.select { |key| key.start_with?("com.apple.security.network.") && plist[key] }
+unless network_keys.empty?
+  abort "FAIL: #{path} must not request network access: #{network_keys.join(", ")}"
+end
+
 write_home_keys = plist.keys.select do |key|
   key.include?(".files.home-relative-path.") && key != read_key
 end

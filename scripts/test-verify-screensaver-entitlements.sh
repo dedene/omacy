@@ -25,6 +25,12 @@ cp "$SOURCE" "$FIXTURE/home-write.plist"
 plutil -insert 'com\.apple\.security\.temporary-exception\.files\.home-relative-path\.read-write' -array "$FIXTURE/home-write.plist"
 expect_rejected "$FIXTURE/home-write.plist" home-write
 
+for direction in client server; do
+  cp "$SOURCE" "$FIXTURE/network-$direction.plist"
+  plutil -insert "com\\.apple\\.security\\.network\\.$direction" -bool true "$FIXTURE/network-$direction.plist"
+  expect_rejected "$FIXTURE/network-$direction.plist" "network-$direction"
+done
+
 cp "$SOURCE" "$FIXTURE/wrong-paths.plist"
 plutil -replace 'com\.apple\.security\.temporary-exception\.files\.home-relative-path\.read-only.0' \
   -string '/.config/omacy/other.txt' "$FIXTURE/wrong-paths.plist"

@@ -42,7 +42,7 @@ The public, agent-friendly contract is:
 ~/.config/omacy/settings.json
 ```
 
-The host app and user tools may write these files. The screensaver extension is read-only and has narrowly scoped home-relative read entitlements for exactly these two paths. It has no App Group entitlement and never writes the canonical or legacy shared files. It may persist last-good values inside its own sandbox container. The host temporarily retains the old App Group entitlement solely to migrate existing installs.
+The host app and user tools may write these files. The screensaver extension is read-only and has narrowly scoped home-relative read entitlements for exactly these two paths. It has no App Group or network entitlement and never writes the canonical or legacy shared files. It may persist last-good values inside its own sandbox container. The host temporarily retains the old App Group entitlement solely to migrate existing installs.
 
 Swift owns discovery, validation, migration, caching, and every filesystem operation. Rust receives explicit bytes and never knows a configuration path. There is no filesystem watcher: a running saver loads a fresh snapshot at the next effect boundary. The in-app pinned preview is the exception; its editor updates are debounced and replace the preview session transactionally.
 
